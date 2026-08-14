@@ -5,7 +5,7 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import { GamePlayer, GameTeam, GameState, TEAM_COLORS, TeamColor } from '@/lib/types';
+import { GamePlayer, GameTeam, GameState, TEAM_COLORS, TeamColor, BOT_DIFFICULTY_LABELS } from '@/lib/types';
 import { Card } from './Card';
 
 interface GameBoardProps {
@@ -85,13 +85,18 @@ export function GameBoard({
                       backgroundColor: TEAM_COLORS[team.color as TeamColor] || '#3B82F6',
                     }}
                   >
-                    {player.username.charAt(0).toUpperCase()}
+                    {player.is_bot ? '🤖' : player.username.charAt(0).toUpperCase()}
                   </div>
 
                   {/* Info */}
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium text-white truncate">
                       {player.display_name || player.username}
+                      {player.is_bot && (
+                        <span className="text-xs text-gray-400 ml-1">
+                          ({BOT_DIFFICULTY_LABELS[player.bot_difficulty || 'medium']})
+                        </span>
+                      )}
                     </p>
                     <p className="text-xs text-gray-400">
                       {player.hand.length} cartas

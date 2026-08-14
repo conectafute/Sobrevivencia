@@ -102,6 +102,74 @@ export const TEAM_COLORS: Record<TeamColor, string> = {
   cyan: '#06B6D4',
 };
 
+// ============================================
+// TIPOS DE BOT
+// ============================================
+
+export type BotDifficulty = 'easy' | 'medium' | 'hard';
+
+// ============================================
+// TIPOS DE MEMÓRIA DO BOT
+// ============================================
+
+export interface CardStats {
+  times_played: number;
+  times_successful: number;
+  times_defended: number;
+}
+
+export interface TargetStats {
+  times_targeted: number;
+  times_killed: number;
+  times_defended: number;
+}
+
+export interface TurnRecord {
+  round: number;
+  hand_size: number;
+  ally_count: number;
+  enemy_count: number;
+  action: 'play_card' | 'pass_turn';
+  card_type?: CardType;
+  target_id?: string;
+  outcome: 'success' | 'defended' | 'failed' | 'unknown';
+}
+
+export interface BotMemory {
+  awareness: number;
+  turn_history: TurnRecord[];
+  card_stats: Record<CardType, CardStats>;
+  target_stats: Record<string, TargetStats>;
+  cards_seen: CardType[];
+  games_played: number;
+  games_won: number;
+}
+
+export function createBotMemory(): BotMemory {
+  return {
+    awareness: 0,
+    turn_history: [],
+    card_stats: {
+      bruxa: { times_played: 0, times_successful: 0, times_defended: 0 },
+      lobisomem: { times_played: 0, times_successful: 0, times_defended: 0 },
+      velha_rabugenta: { times_played: 0, times_successful: 0, times_defended: 0 },
+      vingador: { times_played: 0, times_successful: 0, times_defended: 0 },
+      vidente: { times_played: 0, times_successful: 0, times_defended: 0 },
+      poco: { times_played: 0, times_successful: 0, times_defended: 0 },
+      medico: { times_played: 0, times_successful: 0, times_defended: 0 },
+      espelho: { times_played: 0, times_successful: 0, times_defended: 0 },
+      arqueiro: { times_played: 0, times_successful: 0, times_defended: 0 },
+      menino_travesso: { times_played: 0, times_successful: 0, times_defended: 0 },
+      necromante: { times_played: 0, times_successful: 0, times_defended: 0 },
+      carruagem: { times_played: 0, times_successful: 0, times_defended: 0 },
+    },
+    target_stats: {},
+    cards_seen: [],
+    games_played: 0,
+    games_won: 0,
+  };
+}
+
 export interface GamePlayer {
   id: string;
   team_id: string;
@@ -114,7 +182,23 @@ export interface GamePlayer {
   is_ready: boolean;
   position: number;
   connected: boolean;
+  is_bot?: boolean;
+  bot_difficulty?: BotDifficulty;
+  bot_memory?: BotMemory;
 }
+
+export const BOT_NAMES: string[] = [
+  'Guerreiro', 'Mago', 'Arqueiro', 'Curandeiro',
+  'Paladino', 'Assassino', 'Bardo', 'Druida',
+  'Necromante', 'Alquimista', 'Cavaleiro', 'Gatuno',
+  'Berserker', 'Sentinela', 'Invocador', 'Sombra',
+];
+
+export const BOT_DIFFICULTY_LABELS: Record<BotDifficulty, string> = {
+  easy: 'Fácil',
+  medium: 'Médio',
+  hard: 'Difícil',
+};
 
 export interface GameTeam {
   id: string;

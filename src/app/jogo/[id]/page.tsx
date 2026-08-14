@@ -13,7 +13,7 @@ import { useRealtime } from '@/hooks/useRealtime';
 import { Dice } from '@/components/game/Dice';
 import { PlayerHand } from '@/components/game/PlayerHand';
 import { GameBoard } from '@/components/game/GameBoard';
-import { GameRoom, GameTeam, GameState } from '@/lib/types';
+import { GameRoom, GameTeam, GameState, BOT_DIFFICULTY_LABELS } from '@/lib/types';
 import type { User } from '@supabase/supabase-js';
 
 export default function GamePage() {
@@ -82,9 +82,11 @@ export default function GamePage() {
     teams,
     currentPlayer,
     isMyTurn,
+    isBotTurn,
     diceValue,
     isRolling,
     selectedCardId,
+    botThinking,
     initializeGame,
     rollDice,
     selectCard,
@@ -218,8 +220,27 @@ export default function GamePage() {
                 isRolling={isRolling}
                 value={diceValue}
                 onRoll={handleRollDice}
-                disabled={!isMyTurn || gameState?.current_phase !== 'draw'}
+                disabled={!isMyTurn || gameState?.current_phase !== 'draw' || botThinking}
               />
+
+              {/* Indicador de bot pensando */}
+              {botThinking && (
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  className="mt-4 text-center"
+                >
+                  <div className="inline-flex items-center gap-2 bg-purple-600/30 px-4 py-2 rounded-full">
+                    <motion.span
+                      animate={{ rotate: 360 }}
+                      transition={{ duration: 1, repeat: Infinity, ease: 'linear' }}
+                    >
+                      🤖
+                    </motion.span>
+                    <span className="text-purple-300 text-sm">Bot pensando...</span>
+                  </div>
+                </motion.div>
+              )}
             </motion.div>
 
             {/* Ações */}
@@ -233,19 +254,27 @@ export default function GamePage() {
                 <h3 className="text-lg font-bold text-white mb-4">
                   Ações
                 </h3>
+
+                {/* Mensagem quando é vez do bot */}
+                {isBotTurn && !botThinking && (
+                  <div className="text-center py-4 text-gray-400">
+                    <p className="text-sm">Aguardando bot jogar...</p>
+                  </div>
+                )}
+
                 <div className="space-y-3">
                   <motion.button
                     className={`
                       w-full py-3 rounded-xl font-bold
-                      ${selectedCardId && isMyTurn
+                      ${selectedCardId && isMyTurn && !botThinking
                         ? 'bg-gradient-to-r from-red-500 to-orange-500 text-white'
                         : 'bg-gray-700 text-gray-500 cursor-not-allowed'
                       }
                     `}
-                    whileHover={selectedCardId && isMyTurn ? { scale: 1.02 } : {}}
-                    whileTap={selectedCardId && isMyTurn ? { scale: 0.98 } : {}}
+                    whileHover={selectedCardId && isMyTurn && !botThinking ? { scale: 1.02 } : {}}
+                    whileTap={selectedCardId && isMyTurn && !botThinking ? { scale: 0.98 } : {}}
                     onClick={handlePlayCard}
-                    disabled={!selectedCardId || !isMyTurn}
+                    disabled={!selectedCardId || !isMyTurn || botThinking}
                   >
                     🗡️ Jogar Carta
                   </motion.button>
@@ -253,15 +282,15 @@ export default function GamePage() {
                   <motion.button
                     className={`
                       w-full py-3 rounded-xl font-bold
-                      ${isMyTurn && gameState?.current_phase === 'play'
+                      ${isMyTurn && gameState?.current_phase === 'play' && !botThinking
                         ? 'bg-gray-700 text-white hover:bg-gray-600'
                         : 'bg-gray-700 text-gray-500 cursor-not-allowed'
                       }
                     `}
-                    whileHover={isMyTurn ? { scale: 1.02 } : {}}
-                    whileTap={isMyTurn ? { scale: 0.98 } : {}}
+                    whileHover={isMyTurn && !botThinking ? { scale: 1.02 } : {}}
+                    whileTap={isMyTurn && !botThinking ? { scale: 0.98 } : {}}
                     onClick={handlePassTurn}
-                    disabled={!isMyTurn || gameState?.current_phase !== 'play'}
+                    disabled={!isMyTurn || gameState?.current_phase !== 'play' || botThinking}
                   >
                     ⏭️ Passar Vez
                   </motion.button>
@@ -278,9 +307,20 @@ export default function GamePage() {
                 className="bg-gray-800 rounded-xl p-6"
               >
                 <h3 className="text-lg font-bold text-white mb-4">
-                  Seu Status
+                  {currentPlayer.is_bot ? '🤖 Status do Bot' : 'Seu Status'}
                 </h3>
                 <div className="space-y-2 text-sm">
+                  <div className="flex justify-between">
+                    <span className="text-gray-400">Jogador:</span>
+                    <span className="text-white">
+                      {currentPlayer.display_name || currentPlayer.username}
+                      {currentPlayer.is_bot && (
+                        <span className="text-xs text-gray-400 ml-1">
+                          ({BOT_DIFFICULTY_LABELS[currentPlayer.bot_difficulty || 'medium']})
+                        </span>
+                      )}
+                    </span>
+                  </div>
                   <div className="flex justify-between">
                     <span className="text-gray-400">Cartas:</span>
                     <span className="text-white">{currentPlayer.hand.length}</span>
@@ -313,7 +353,7 @@ export default function GamePage() {
                 <GameBoard
                   gameState={gameState}
                   teams={teams}
-                  currentPlayerId={user?.id || ''}
+                  currentPlayerId={gameState.current_player_id || ''}
                   onPlayerClick={(playerId) => {
                     console.log('Clicou no jogador:', playerId);
                   }}

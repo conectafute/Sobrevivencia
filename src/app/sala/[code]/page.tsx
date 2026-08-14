@@ -8,7 +8,16 @@ import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useRouter, useParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
-import { GameRoom, GameTeam, GamePlayer, TEAM_COLORS, TeamColor } from '@/lib/types';
+import {
+  GameRoom,
+  GameTeam,
+  GamePlayer,
+  TEAM_COLORS,
+  TeamColor,
+  BotDifficulty,
+  BOT_DIFFICULTY_LABELS,
+} from '@/lib/types';
+import { createBotPlayer, resetBotCounter } from '@/lib/botAI';
 import type { User } from '@supabase/supabase-js';
 
 export default function RoomPage() {
@@ -21,6 +30,7 @@ export default function RoomPage() {
   const [teams, setTeams] = useState<GameTeam[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [botDifficulty, setBotDifficulty] = useState<BotDifficulty>('medium');
 
   useEffect(() => {
     const supabase = createClient();
@@ -139,6 +149,53 @@ export default function RoomPage() {
 
     if (error) {
       console.error('Erro ao entrar no time:', error);
+    }
+  };
+
+  const handleAddBot = async (teamId: string) => {
+    if (!room) return;
+
+    const supabase = createClient();
+    const team = teams.find(t => t.id === teamId);
+    if (!team) return;
+
+    // Verificar se há espaço
+    if (team.players.length >= room.players_per_team) {
+      alert('Time cheio!');
+      return;
+    }
+
+    resetBotCounter();
+
+    // Criar bot localmente
+    const bot = createBotPlayer(teamId, team.players.length, botDifficulty);
+
+    // Inserir no Supabase
+    const { error } = await supabase
+      .from('game_players')
+      .insert({
+        team_id: teamId,
+        user_id: bot.user_id,
+        hand: [],
+        is_alive: true,
+        is_ready: true,
+      });
+
+    if (error) {
+      console.error('Erro ao adicionar bot:', error);
+    }
+  };
+
+  const handleRemoveBot = async (playerId: string) => {
+    const supabase = createClient();
+
+    const { error } = await supabase
+      .from('game_players')
+      .delete()
+      .eq('id', playerId);
+
+    if (error) {
+      console.error('Erro ao remover bot:', error);
     }
   };
 
@@ -292,6 +349,35 @@ export default function RoomPage() {
           </div>
         </motion.div>
 
+        {/* Controle de Bots */}
+        <motion.div
+          initial={{ opacity: 0, y: -10 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="bg-gray-800 rounded-xl p-4 mb-6"
+        >
+          <div className="flex items-center justify-between flex-wrap gap-4">
+            <div className="flex items-center gap-3">
+              <span className="text-2xl">🤖</span>
+              <span className="text-white font-medium">Dificuldade dos Bots:</span>
+            </div>
+            <div className="flex gap-2">
+              {(Object.keys(BOT_DIFFICULTY_LABELS) as BotDifficulty[]).map((diff) => (
+                <button
+                  key={diff}
+                  className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
+                    botDifficulty === diff
+                      ? 'bg-yellow-500 text-black'
+                      : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+                  }`}
+                  onClick={() => setBotDifficulty(diff)}
+                >
+                  {BOT_DIFFICULTY_LABELS[diff]}
+                </button>
+              ))}
+            </div>
+          </div>
+        </motion.div>
+
         {/* Times */}
         <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
           {teams.map((team, index) => (
@@ -336,13 +422,27 @@ export default function RoomPage() {
                         backgroundColor: TEAM_COLORS[team.color as TeamColor] || '#3B82F6',
                       }}
                     >
-                      {player.username?.charAt(0).toUpperCase()}
+                      {player.is_bot ? '🤖' : player.username?.charAt(0).toUpperCase()}
                     </div>
-                    <span className="text-sm text-white truncate">
+                    <span className="text-sm text-white truncate flex-1">
                       {player.display_name || player.username}
+                      {player.is_bot && (
+                        <span className="text-xs text-gray-400 ml-1">
+                          ({BOT_DIFFICULTY_LABELS[player.bot_difficulty || 'medium']})
+                        </span>
+                      )}
                     </span>
                     {player.user_id === user?.id && (
                       <span className="text-xs text-yellow-400">(você)</span>
+                    )}
+                    {player.is_bot && (
+                      <button
+                        className="text-red-400 hover:text-red-300 text-xs"
+                        onClick={() => handleRemoveBot(player.id)}
+                        title="Remover bot"
+                      >
+                        ✕
+                      </button>
                     )}
                   </div>
                 ))}
@@ -358,17 +458,29 @@ export default function RoomPage() {
                 ))}
               </div>
 
-              {/* Botão entrar */}
-              {team.players.length < room.players_per_team && (
-                <motion.button
-                  className="w-full py-2 bg-gray-700 hover:bg-gray-600 text-white rounded-lg text-sm font-medium"
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.98 }}
-                  onClick={() => handleJoinTeam(team.id)}
-                >
-                  Entrar neste time
-                </motion.button>
-              )}
+              {/* Botões de ação */}
+              <div className="space-y-2">
+                {team.players.length < room.players_per_team && (
+                  <>
+                    <motion.button
+                      className="w-full py-2 bg-gray-700 hover:bg-gray-600 text-white rounded-lg text-sm font-medium"
+                      whileHover={{ scale: 1.02 }}
+                      whileTap={{ scale: 0.98 }}
+                      onClick={() => handleJoinTeam(team.id)}
+                    >
+                      Entrar neste time
+                    </motion.button>
+                    <motion.button
+                      className="w-full py-2 bg-purple-600 hover:bg-purple-500 text-white rounded-lg text-sm font-medium flex items-center justify-center gap-2"
+                      whileHover={{ scale: 1.02 }}
+                      whileTap={{ scale: 0.98 }}
+                      onClick={() => handleAddBot(team.id)}
+                    >
+                      🤖 Adicionar Bot
+                    </motion.button>
+                  </>
+                )}
+              </div>
             </motion.div>
           ))}
         </div>
